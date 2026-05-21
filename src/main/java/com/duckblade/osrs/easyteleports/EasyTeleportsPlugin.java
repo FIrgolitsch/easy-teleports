@@ -7,6 +7,8 @@ import com.google.common.collect.ImmutableSet;
 import com.google.inject.Binder;
 import com.google.inject.Provides;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,8 +32,10 @@ import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.PluginMessage;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.util.Text;
@@ -72,6 +76,9 @@ public class EasyTeleportsPlugin extends Plugin
 
 	@Inject
 	private EasyTeleportsConfig config;
+
+	@Inject
+	private EventBus eventBus;
 
 	@Inject
 	private Set<Replacer> replacers;
@@ -138,6 +145,12 @@ public class EasyTeleportsPlugin extends Plugin
 		propagateConfig();
 	}
 
+	@Override
+	protected void shutDown()
+	{
+		eventBus.post(new PluginMessage("easyteleports", "replacements", Collections.emptyMap()));
+	}
+
 	@Subscribe
 	public void onConfigChanged(ConfigChanged e)
 	{
@@ -150,6 +163,28 @@ public class EasyTeleportsPlugin extends Plugin
 	private void propagateConfig()
 	{
 		this.replacers.forEach(r -> r.onConfigChanged(config));
+		publishReplacements();
+	}
+
+	private void publishReplacements()
+	{
+		Map<String, Object> map = new HashMap<>();
+		for (Replacer replacer : replacers)
+		{
+			if (!replacer.isEnabled())
+			{
+				continue;
+			}
+			for (TeleportReplacement r : replacer.getReplacements())
+			{
+				String replacement = r.getReplacement();
+				if (!Strings.isNullOrEmpty(replacement))
+				{
+					map.put(r.getOriginal(), replacement);
+				}
+			}
+		}
+		eventBus.post(new PluginMessage("easyteleports", "replacements", map));
 	}
 
 	@Subscribe
